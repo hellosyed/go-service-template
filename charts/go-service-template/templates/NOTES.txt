@@ -1,0 +1,4 @@
+To try it:
+
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ include "service.fullname" . }} 8080:{{ .Values.service.port }}
+  curl http://localhost:8080/readyz

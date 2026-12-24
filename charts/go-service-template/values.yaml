@@ -1,0 +1,67 @@
+# At least 2, so that one pod can go away without anybody noticing.
+replicas: 2
+
+image:
+  repository: ghcr.io/hellosyed/go-service-template
+  # Defaults to the appVersion of the chart.
+  tag: ""
+  # For example sha256:0123... If set, it wins over the tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  type: ClusterIP
+  port: 80
+
+logLevel: info
+
+# In seconds. The grace period of the pod follows from these.
+timeouts:
+  # How long a request may take.
+  request: 10
+  # How long to keep serving after SIGTERM, while load balancers catch up.
+  drain: 5
+  # How long running requests then get to finish. Not less than `request`.
+  shutdown: 20
+
+otel:
+  # Where to send traces and metrics with OTLP over HTTP, for example
+  # http://otel-collector.observability:4318. Empty: nothing is sent.
+  endpoint: ""
+
+# More environment variables, by name.
+env: {}
+#  OTEL_TRACES_SAMPLER: parentbased_traceidratio
+#  OTEL_TRACES_SAMPLER_ARG: "0.1"
+
+# Secrets or config maps to take environment variables from.
+envFrom: []
+#  - secretRef:
+#      name: my-secret
+
+# No CPU limit on purpose: it slows requests down even on an idle node.
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 128Mi
+
+podDisruptionBudget:
+  enabled: true
+  # Not minAvailable: with a single replica that would block every node drain.
+  maxUnavailable: 1
+
+serviceAccount:
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
