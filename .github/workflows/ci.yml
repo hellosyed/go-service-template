@@ -1,0 +1,143 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GOLANGCI_LINT_VERSION: v2.16.0
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with: {version: "${{ env.GOLANGCI_LINT_VERSION }}", install-only: true}
+      - run: make lint
+
+  test:
+    name: Tests with the race detector
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      - run: make test
+
+  vuln:
+    name: Vulnerabilities
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      - run: make vuln
+
+  image:
+    name: Image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      IMAGE: go-service-template:dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: make image
+      - name: Run it as in the cluster, without root and with nothing to write to
+        run: |
+          test "$(docker inspect --format '{{.Config.User}}' "$IMAGE")" = 65532:65532
+          docker run --detach --name service --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --env DRAIN_DELAY=1s --publish 127.0.0.1:8080:8080 "$IMAGE"
+          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/readyz
+          docker stop --timeout 10 service
+          docker logs service
+          test "$(docker inspect --format '{{.State.ExitCode}}' service)" = 0
+          docker image ls "$IMAGE"
+      - name: Build for arm64 too
+        run: docker build --platform linux/arm64 --tag "$IMAGE-arm64" .
+
+  chart:
+    name: Chart
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      - run: go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
+      - run: helm version
+      - run: make chart
+
+  kind:
+    name: Install on kind, restart under load
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      - run: go install sigs.k8s.io/kind@v0.33.0
+      - run: make kind
+
+  hygiene:
+    name: Secrets, workflows, YAML and scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner
+      - name: actionlint
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+      - name: yamllint
+        run: pipx run yamllint==1.38.0 --strict .
+      - name: shellcheck
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck
+
+  # template:start
+  rename:
+    name: A renamed copy works
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      RENAMED_COPY: ${{ github.workspace }}/../orders
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with: {version: "${{ env.GOLANGCI_LINT_VERSION }}", install-only: true}
+      - run: go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
+      - run: make test-rename
+      - name: Check the image, the chart, the workflow and the scripts of the copy
+        run: |
+          cd "$RENAMED_COPY"
+          make image chart
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+          pipx run yamllint==1.38.0 --strict .
+          git ls-files -z '*.sh' | xargs -0 shellcheck
+  # template:end
