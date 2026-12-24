@@ -51,6 +51,7 @@ copy "$target"
 cd "$target"
 make --no-print-directory rename MODULE=github.com/Acme/orders
 grep -q 'repository: ghcr.io/acme/orders$' charts/orders/values.yaml
+git diff --check HEAD # for example a blank line where a template block was
 make -j3 lint test build
 test -x bin/orders
 helm lint --strict charts/orders

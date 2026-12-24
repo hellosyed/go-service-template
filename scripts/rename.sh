@@ -48,10 +48,10 @@ git mv "cmd/$old_name" "cmd/$name"
 git mv "charts/$old_name" "charts/$name"
 
 git ls-files -z | while IFS= read -r -d '' file; do
-  # Blocks between the two template markers go, and the longest names are replaced first.
+  # Blocks between the two template markers go, with the blank lines before them, and the longest names are replaced first.
   OLD_MODULE=$old_module MODULE=$module OLD_IMAGE=$old_image IMAGE=$image OLD_NAME=$old_name NAME=$name \
     perl -0pi -e '
-      s/^[^\n]*template:start.*?template:end[^\n]*\n//msg;
+      s/\n+[^\n]*template:start.*?template:end[^\n]*(?=\n)//sg;
       s/\Q$ENV{OLD_MODULE}\E/$ENV{MODULE}/g;
       s/\Q$ENV{OLD_IMAGE}\E/$ENV{IMAGE}/g;
       s/\Q$ENV{OLD_NAME}\E/$ENV{NAME}/g;

@@ -136,7 +136,7 @@ jobs:
       - name: Check the image, the chart, the workflow and the scripts of the copy
         run: |
           cd "$RENAMED_COPY"
-          make image chart
+          make -j2 image chart
           docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
           pipx run yamllint==1.38.0 --strict .
           git ls-files -z '*.sh' | xargs -0 shellcheck
