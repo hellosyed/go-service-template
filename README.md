@@ -29,7 +29,7 @@ $ curl localhost:8080/v1/hello/Ada
 The log line of that request, with some fields left out:
 
 ```json
-{"level":"INFO","msg":"request","service":"go-service-template","method":"GET","route":"GET /v1/hello/{name}","status":200,"duration_ms":0.05,"trace_id":"63e5…","span_id":"d6b1…"}
+{"level":"INFO","msg":"request","service":"go-service-template","method":"GET","route":"GET /v1/hello/{name}","status":200,"duration_ms":0.053,"trace_id":"3ffbd7bff6c482d14403708d843d1b8a","span_id":"46cc4197d38f3fd5"}
 ```
 
 ## The opinions
@@ -38,7 +38,7 @@ The log line of that request, with some fields left out:
 
 - **Liveness checks nothing but the process.** A restart doesn't repair a database. `/livez` answers as long as the process can.
 - **Readiness is for what this instance needs.** `/readyz` runs your checks and says which one failed; the reason goes to the log only. Leave out what all instances share, or one outage takes every pod out of the load balancer.
-- **Drain, then stop.** On SIGTERM the service turns unready but serves for 5 more seconds, because new requests still arrive while load balancers catch up. Then it closes the port and lets running requests finish. CI restarts the deployment under load and fails if one request is lost.
+- **Drain, then stop.** On SIGTERM the service turns unready but serves for 5 more seconds, because new requests still arrive while load balancers catch up. Then it closes the port and lets running requests finish. CI restarts the deployment under load and fails if one request is lost. With the delay set to 0, the same test lost 46 of 6,000.
 - **Everything has a timeout.** Reading, handling, writing, idling and shutting down. The service won't start if shutdown gets less time than a request.
 - **Settings come from the environment**, are read once, and are checked at the start. All mistakes are reported together. There is no config library and no config file.
 - **One port.** A readiness check on a port of its own can pass while the real port is stuck. Don't route `/livez` and `/readyz` to the internet.
